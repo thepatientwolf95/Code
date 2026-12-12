@@ -45,6 +45,36 @@ ne garder que tes positions), chaque achat, chaque vente, chaque erreur.
 2. Exporte sa clé privée (base58) dans `WALLET_PRIVATE_KEY`, mets `MODE=live`.
 3. La clé reste sur ta machine : les transactions sont signées localement. Ne commite jamais `.env`.
 
+## Surveillance Df8 + Pnut
+
+Programme séparé, **alertes uniquement (aucun achat)** : il suit des wallets Solana et
+t'envoie une notification à chaque mouvement.
+
+```bash
+npm run surveillance
+```
+
+Dans `.env`, mets les adresses **complètes** des wallets :
+
+```
+WATCH_WALLETS=Df8=<adresse complète>,Pnut=<adresse complète>
+```
+
+Alertes envoyées (Telegram/ntfy, mêmes réglages que le bot) :
+
+| Alerte | Quand |
+|---|---|
+| 🟢 `Df8 ACHÈTE $TOKEN` | le wallet échange du SOL contre un token (≥ `MIN_ALERT_SOL`) |
+| 🔴 `Pnut VEND $TOKEN` | le wallet revend un token contre du SOL (≥ `MIN_ALERT_SOL`) |
+| 🔥 `Df8 + Pnut sur $TOKEN` | les deux wallets ont acheté le même token en moins de `CONVERGENCE_MINUTES` |
+| 🔄 échange | token contre token (USDC → X…) |
+| 📥 / 📤 transferts | seulement si `NOTIFY_TRANSFERS=true` |
+
+Chaque transaction réussie est lue directement sur la blockchain (tous les DEX : pump.fun,
+PumpSwap, Raydium, Jupiter…), via le RPC `RPC_URL`. Le RPC public de Solana suffit pour
+deux wallets, mais il coupe parfois les WebSockets : un RPC gratuit Helius ou QuickNode
+(`RPC_URL` + `RPC_WS_URL`) est plus fiable. Les noms des tokens viennent de DexScreener.
+
 ## Comment il décide d'acheter
 
 Chaque nouveau token est observé `WATCH_SECONDS` (45 s), puis acheté seulement si **tout** est vrai :
