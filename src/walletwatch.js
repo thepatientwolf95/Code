@@ -129,8 +129,8 @@ export class WalletWatcher {
    * @param conn objet de type Connection (@solana/web3.js) : onLogs, removeOnLogsListener, getParsedTransaction
    * @param tokens objet { name(mint) -> Promise<string> }
    */
-  constructor({ cfg, conn, notifier, tokens, now = () => Date.now(), retryDelayMs = 1500 }) {
-    Object.assign(this, { cfg, conn, notifier, tokens, retryDelayMs });
+  constructor({ cfg, conn, notifier, tokens, now = () => Date.now(), retryDelayMs = 1500, rpcTimeoutMs = 15_000 }) {
+    Object.assign(this, { cfg, conn, notifier, tokens, retryDelayMs, rpcTimeoutMs });
     this.convergence = new Convergence(cfg.convergenceMinutes * 60_000, now);
     this.seen = new Set();
     this.subs = [];
@@ -160,7 +160,12 @@ export class WalletWatcher {
   async #fetch(signature) {
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
-        const tx = await this.conn.getParsedTransaction(signature, { maxSupportedTransactionVersion: 0, commitment: 'confirmed' });
+        // Délai max : une requête RPC bloquée ne doit pas figer toutes les alertes suivantes
+        let timer;
+        const tx = await Promise.race([
+          this.conn.getParsedTransaction(signature, { maxSupportedTransactionVersion: 0, commitment: 'confirmed' }),
+          new Promise((_, reject) => (timer = setTimeout(() => reject(new Error('délai RPC dépassé')), this.rpcTimeoutMs))),
+        ]).finally(() => clearTimeout(timer));
         if (tx) return tx;
       } catch (e) {
         if (attempt === 4) throw e;

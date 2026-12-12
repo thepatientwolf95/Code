@@ -53,14 +53,14 @@ test('Convergence : alerte une seule fois quand 2 wallets achètent le même tok
   assert.equal(c.record(MINT, 'Df8'), null); // l'achat de Pnut est trop ancien
 });
 
-function setup(txs, env = {}) {
+function setup(txs, env = {}, opts = {}) {
   const cfg = loadWatchConfig({ WATCH_WALLETS: `Df8=${DF8},Pnut=${PNUT}`, ...env });
   const notes = [];
   const listeners = [];
   const conn = {
     onLogs: (pk, cb) => listeners.push([pk.toBase58(), cb]) - 1,
     removeOnLogsListener: async () => {},
-    getParsedTransaction: async (sig) => txs[sig] ?? null,
+    getParsedTransaction: async (sig) => (txs[sig] === 'hang' ? new Promise(() => {}) : txs[sig] ?? null),
   };
   const watcher = new WalletWatcher({
     cfg,
@@ -68,6 +68,7 @@ function setup(txs, env = {}) {
     notifier: { send: async (title, body) => notes.push(`${title} | ${body}`) },
     tokens: { name: async () => '$NUT' },
     retryDelayMs: 1,
+    ...opts,
   });
   const emit = (address, signature, err = null) => {
     for (const [pk, cb] of listeners) if (pk === address) cb({ signature, err });
@@ -111,4 +112,13 @@ test('WalletWatcher : transferts signalés seulement si NOTIFY_TRANSFERS=true', 
   await on.emit(DF8, 'a');
   await on.emit(DF8, 'b');
   assert.deepEqual(on.notes.map((n) => n.split(' |')[0]), ['📥 Df8 reçoit 5.000 SOL', '📥 Df8 reçoit 10.00 $NUT']);
+});
+
+test('WalletWatcher : une requête RPC bloquée ne fige pas les alertes suivantes', async () => {
+  const { watcher, notes, emit } = setup({ a: 'hang', b: tx(DF8, -1, [], [bal(DF8, MINT, 10)]) }, {}, { rpcTimeoutMs: 5 });
+  await watcher.start();
+  emit(DF8, 'a');
+  await emit(DF8, 'b');
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /Df8 ACHÈTE/);
 });
